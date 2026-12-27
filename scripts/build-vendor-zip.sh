@@ -77,8 +77,12 @@ PY
 # Uncompressed 4KiB erofs: matches the MT6765 erofs backport (LZ4/4KiB, no
 # dedupe/fragments/tail-packing); uncompressed is a safe subset of that.
 # Root is also required to READ security.selinux xattrs back out of the stage.
-sudo mkfs.erofs -b 4096 "$OUT/vendor.img" "$STAGE/root"
+# erofs-utils 1.4 (ubuntu-22.04) has no -b flag; its default block size is the
+# host page size (4096 on x86_64). Assert it below via superblock blkszbits.
+sudo mkfs.erofs "$OUT/vendor.img" "$STAGE/root"
 sudo chown "$(id -u):$(id -g)" "$OUT/vendor.img"
+BLKZ="$(python3 -c "import sys; print(open(sys.argv[1],'rb').read(1037)[1036])" "$OUT/vendor.img")"
+[ "$BLKZ" = "12" ] || { echo "ERROR: erofs block size is not 4096 (blkszbits=$BLKZ)" >&2; exit 1; }
 SIZE="$(stat -c%s "$OUT/vendor.img")"
 echo "vendor.img size: $SIZE (limit $PART_SIZE)"
 if [ "$SIZE" -gt "$PART_SIZE" ]; then
