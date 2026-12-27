@@ -39,7 +39,9 @@ for dp, dn, fn in os.walk(root):
 PY
 
 # SELinux: catch-all vendor_file, then device file_contexts (last match wins).
-python3 - "$STAGE/root" "$FC" <<'PY'
+# security.selinux xattrs can only be written by root on the CI runner, so the
+# whole labeling pass runs under sudo (one sudo, not one per file).
+sudo python3 - "$STAGE/root" "$FC" <<'PY'
 import os, re, sys, subprocess
 root, fc = sys.argv[1], sys.argv[2]
 rules = [('/vendor(/.*)?', 'u:object_r:vendor_file:s0')]
@@ -74,7 +76,9 @@ PY
 
 # Uncompressed 4KiB erofs: matches the MT6765 erofs backport (LZ4/4KiB, no
 # dedupe/fragments/tail-packing); uncompressed is a safe subset of that.
-mkfs.erofs -b 4096 "$OUT/vendor.img" "$STAGE/root"
+# Root is also required to READ security.selinux xattrs back out of the stage.
+sudo mkfs.erofs -b 4096 "$OUT/vendor.img" "$STAGE/root"
+sudo chown "$(id -u):$(id -g)" "$OUT/vendor.img"
 SIZE="$(stat -c%s "$OUT/vendor.img")"
 echo "vendor.img size: $SIZE (limit $PART_SIZE)"
 if [ "$SIZE" -gt "$PART_SIZE" ]; then
@@ -84,9 +88,13 @@ fi
 # Verify: loop-mount and confirm SELinux labels are present.
 MNT="$STAGE/mnt"
 mkdir -p "$MNT"
-sudo mount -t erofs -o loop "$OUT/vendor.img" "$MNT"
-ls -Z "$MNT" | head -20
-sudo umount "$MNT"
+if sudo mount -t erofs -o loop "$OUT/vendor.img" "$MNT"; then
+  sudo ls -Z "$MNT" | head -20
+  sudo umount "$MNT"
+else
+  echo "WARN: erofs loop-mount unavailable on runner; verifying with fsck.erofs"
+  fsck.erofs "$OUT/vendor.img"
+fi
 
 # Recovery installer (shell update-binary, TWRP/OrangeFox compatible).
 ZIPDIR="$STAGE/zip"
