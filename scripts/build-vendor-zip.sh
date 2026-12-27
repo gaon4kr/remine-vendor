@@ -15,6 +15,8 @@ BY_NAME=/dev/block/platform/bootdevice/by-name/vendor
 [ -d "$BLOBS" ] || { echo "ERROR: blob dir missing: $BLOBS" >&2; exit 1; }
 [ -f "$FC" ]     || { echo "ERROR: file_contexts missing: $FC" >&2; exit 1; }
 mkdir -p "$OUT"
+# The zip step below cd's into $ZIPDIR; a relative $OUT would no longer resolve there.
+OUT="$(cd "$OUT" && pwd)"
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
